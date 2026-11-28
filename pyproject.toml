@@ -7,7 +7,7 @@ name = "watchpid"
 dynamic = ["version"]
 description = "Small stdlib-only helpers for watching process exit."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{ name = "watchpid contributors" }]
 classifiers = [
@@ -30,6 +30,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/AnswerDotAI/watchpid"
+Documentation = "https://AnswerDotAI.github.io/watchpid/"
 
 [tool.setuptools.dynamic]
 version = { attr = "watchpid.__version__" }
