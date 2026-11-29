@@ -1,17 +1,77 @@
+"""Stdlib-only helpers for waiting on or reacting to another process's exit.
+
+Uses native OS wait primitives where available (`os.pidfd_open` on Linux, `select.kqueue` on macOS and BSD) and falls back to polling on other platforms (including Windows `OpenProcess`). Passing a non-positive `pid` to `wait_pid` or `watch_pid` raises `ValueError`.
+
+```{python}
+import os
+
+os.environ["WATCHPID_DEMO"] = str(os.getpid())
+assert parent_pid("WATCHPID_DEMO") == os.getpid()
+del os.environ["WATCHPID_DEMO"]
+```
+"""
+# - title: Process exit watchers
+
 __version__ = "0.1.2"
-
-
 
 import errno, logging, os, select, sys, threading, time
 from collections.abc import Callable
 
-__all__ = ["__version__", "parent_pid", "wait_pid", "watch_parent", "watch_pid"]
+__all__ = ["__version__", "watch_parent", "watch_pid", "wait_pid", "parent_pid"]
 
 _log = logging.getLogger("watchpid")
 
 
-def parent_pid(env:str = "JPY_PARENT_PID")->int|None:
-    "Return parent pid from `env`, or None when unset, invalid, or <=1 (e.g. init)."
+def watch_parent(
+    callback: Callable[[], None], # Zero-argument callable invoked when the parent process exits
+    *,
+    env: str = "JPY_PARENT_PID",  # Environment variable holding the parent PID
+    timeout: float | None = None, # Maximum seconds to wait (`None` waits indefinitely)
+    poll: float = 0.1,            # Polling interval in seconds when native OS waiters are unavailable
+    daemon: bool = True,          # Run watcher thread as a daemon thread?
+    name: str = "watchpid-parent",# Name for the watcher thread
+) -> threading.Thread | None:     # Started watcher `Thread`, or `None` when `env` is unset or invalid
+    "Watch the parent PID named by `env` and invoke `callback` when it exits, returning `None` if unset or invalid."
+    pid = parent_pid(env)
+    return None if pid is None else watch_pid(pid, callback, timeout=timeout, poll=poll, daemon=daemon, name=name)
+
+
+def watch_pid(
+    pid: int,                     # Positive OS process ID to watch
+    callback: Callable[[], None], # Zero-argument callable invoked if `pid` exits before `timeout`
+    *,
+    timeout: float | None = None, # Maximum seconds to wait (`None` waits indefinitely)
+    poll: float = 0.1,            # Polling interval in seconds when native OS waiters are unavailable
+    daemon: bool = True,          # Run watcher thread as a daemon thread?
+    name: str | None = None,      # Thread name (defaults to `f"watchpid-{pid}"`)
+) -> threading.Thread:            # Started background `Thread`
+    "Start a background thread that invokes `callback` when `pid` exits; callback exceptions are logged."
+    def run():
+        try:
+            if wait_pid(pid, timeout=timeout, poll=poll): callback()
+        except Exception: _log.exception("watchpid callback for pid %s failed", pid)
+    thread = threading.Thread(target=run, daemon=daemon, name=name or f"watchpid-{pid}")
+    thread.start()
+    return thread
+
+
+def wait_pid(
+    pid: int,                     # Positive OS process ID to wait on
+    timeout: float | None = None, # Maximum seconds to wait (`None` waits indefinitely)
+    poll: float = 0.1,            # Polling interval in seconds when native OS waiters are unavailable
+) -> bool:                        # `True` when `pid` has exited, `False` on timeout
+    "Block until process `pid` exits (using `pidfd_open`, `kqueue`, or polling), returning `False` on timeout."
+    if pid <= 0: raise ValueError("pid must be positive")
+    if not _pid_exists(pid): return True
+    for waiter in (_wait_pidfd, _wait_kqueue):
+        if (res := waiter(pid, timeout)) is not None: return res
+    return _wait_poll(pid, timeout, poll)
+
+
+def parent_pid(
+    env: str = "JPY_PARENT_PID", # Environment variable holding an integer PID
+) -> int | None:                 # Parsed PID > 1, or `None` when unset, invalid, or `<= 1`
+    "Return the parent PID from `env`, or `None` when unset, non-integer, or `<= 1` (such as `init`)."
     try: pid = int(os.environ.get(env) or 0)
     except ValueError: return None
     return pid if pid > 1 else None
@@ -77,31 +137,3 @@ def _wait_poll(pid:int, timeout:float|None, poll:float)->bool:
             time.sleep(min(poll, rem))
         else: time.sleep(poll)
     return True
-
-
-def wait_pid(pid:int, timeout:float|None = None, poll:float = 0.1)->bool:
-    "Wait for `pid` to exit. Return True on exit, False on timeout."
-    if pid <= 0: raise ValueError("pid must be positive")
-    if not _pid_exists(pid): return True
-    for waiter in (_wait_pidfd, _wait_kqueue):
-        if (res := waiter(pid, timeout)) is not None: return res
-    return _wait_poll(pid, timeout, poll)
-
-
-def watch_pid(pid:int, callback:Callable[[], None], *, timeout:float|None = None, poll:float = 0.1,
-    daemon:bool = True, name:str|None = None)->threading.Thread:
-    "Run `callback` in a daemon thread when `pid` exits."
-    def run():
-        try:
-            if wait_pid(pid, timeout=timeout, poll=poll): callback()
-        except Exception: _log.exception("watchpid callback for pid %s failed", pid)
-    thread = threading.Thread(target=run, daemon=daemon, name=name or f"watchpid-{pid}")
-    thread.start()
-    return thread
-
-
-def watch_parent(callback:Callable[[], None], *, env:str = "JPY_PARENT_PID", timeout:float|None = None, poll:float = 0.1,
-    daemon:bool = True, name:str = "watchpid-parent")->threading.Thread|None:
-    "Watch parent pid from `env`; return None when env is unset/invalid."
-    pid = parent_pid(env)
-    return None if pid is None else watch_pid(pid, callback, timeout=timeout, poll=poll, daemon=daemon, name=name)

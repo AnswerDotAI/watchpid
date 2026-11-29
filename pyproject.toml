@@ -32,6 +32,8 @@ dev = [
 Homepage = "https://github.com/AnswerDotAI/watchpid"
 Documentation = "https://AnswerDotAI.github.io/watchpid/"
 
+[project.entry-points.nbdev]
+watchpid = "watchpid._modidx:d"
 [tool.setuptools.dynamic]
 version = { attr = "watchpid.__version__" }
 
