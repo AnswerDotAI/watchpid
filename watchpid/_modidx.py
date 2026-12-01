@@ -5,8 +5,10 @@ d = { 'settings': { 'branch': 'main',
                 'git_url': 'https://github.com/AnswerDotAI/watchpid',
                 'doc_host': 'https://AnswerDotAI.github.io',
                 'doc_baseurl': '/watchpid'},
-  'syms': { 'watchpid': { 'watchpid': ('docs/api/watchpid.html', 'watchpid/__init__.py'),
-                          'watchpid.watch_parent': ('docs/api/watchpid.html#watch_parent', 'watchpid/__init__.py'),
-                          'watchpid.watch_pid': ('docs/api/watchpid.html#watch_pid', 'watchpid/__init__.py'),
-                          'watchpid.wait_pid': ('docs/api/watchpid.html#wait_pid', 'watchpid/__init__.py'),
-                          'watchpid.parent_pid': ('docs/api/watchpid.html#parent_pid', 'watchpid/__init__.py')}}}
+  'syms': { 'watchpid': { 'watchpid': ('api/watchpid.html', 'watchpid/__init__.py'),
+                          'watchpid.watch_parent': ('api/watchpid.html#watch_parent', 'watchpid/__init__.py'),
+                          'watchpid.watch_pid': ('api/watchpid.html#watch_pid', 'watchpid/__init__.py'),
+                          'watchpid.wait_pid': ('api/watchpid.html#wait_pid', 'watchpid/__init__.py'),
+                          'watchpid.parent_pid': ('api/watchpid.html#parent_pid', 'watchpid/__init__.py')}}}
+
+docs = {'API': ['watchpid']}
