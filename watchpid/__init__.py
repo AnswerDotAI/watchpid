@@ -12,12 +12,11 @@ del os.environ["WATCHPID_DEMO"]
 """
 # - title: Process exit watchers
 
-__version__ = "0.1.2"
 
 import errno, logging, os, select, sys, threading, time
 from collections.abc import Callable
 
-__all__ = ["__version__", "watch_parent", "watch_pid", "wait_pid", "parent_pid"]
+__all__ = ["watch_parent", "watch_pid", "wait_pid", "parent_pid"]
 
 _log = logging.getLogger("watchpid")
 

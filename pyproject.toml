@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "watchpid"
-dynamic = ["version"]
 description = "Small stdlib-only helpers for watching process exit."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +15,7 @@ classifiers = [
 ]
 
 dependencies = []
+version = "0.1.2"
 
 [project.optional-dependencies]
 test = [
@@ -34,8 +34,5 @@ Documentation = "https://AnswerDotAI.github.io/watchpid/"
 
 [project.entry-points.fastship]
 watchpid = "watchpid._modidx:d"
-[tool.setuptools.dynamic]
-version = { attr = "watchpid.__version__" }
-
 [tool.setuptools.packages.find]
 include = ["watchpid"]
