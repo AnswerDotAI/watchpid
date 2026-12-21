@@ -13,7 +13,8 @@ del os.environ["WATCHPID_DEMO"]
 # - title: Process exit watchers
 
 
-import errno, logging, os, select, sys, threading, time
+import logging, os, select, sys, threading, time
+from contextlib import closing
 from collections.abc import Callable
 
 __all__ = ["watch_parent", "watch_pid", "wait_pid", "parent_pid"]
@@ -45,9 +46,10 @@ def watch_pid(
     name: str | None = None,      # Thread name (defaults to `f"watchpid-{pid}"`)
 ) -> threading.Thread:            # Started background `Thread`
     "Start a background thread that invokes `callback` when `pid` exits; callback exceptions are logged."
+    _check_pid(pid)
     def run():
-        try:
-            if wait_pid(pid, timeout=timeout, poll=poll): callback()
+        if not _wait(pid, timeout, poll): return
+        try: callback()
         except Exception: _log.exception("watchpid callback for pid %s failed", pid)
     thread = threading.Thread(target=run, daemon=daemon, name=name or f"watchpid-{pid}")
     thread.start()
@@ -60,10 +62,20 @@ def wait_pid(
     poll: float = 0.1,            # Polling interval in seconds when native OS waiters are unavailable
 ) -> bool:                        # `True` when `pid` has exited, `False` on timeout
     "Block until process `pid` exits (using `pidfd_open`, `kqueue`, or polling), returning `False` on timeout."
+    _check_pid(pid)
+    return _wait(pid, timeout, poll)
+
+
+def _check_pid(pid):
     if pid <= 0: raise ValueError("pid must be positive")
-    if not _pid_exists(pid): return True
-    for waiter in (_wait_pidfd, _wait_kqueue):
-        if (res := waiter(pid, timeout)) is not None: return res
+
+
+def _wait(pid, timeout, poll):
+    try:
+        if hasattr(os, "pidfd_open"): return _wait_pidfd(pid, timeout)
+        if hasattr(select, "kqueue"): return _wait_kqueue(pid, timeout)
+    except ProcessLookupError: return True
+    except OSError: pass
     return _wait_poll(pid, timeout, poll)
 
 
@@ -99,32 +111,18 @@ else:
         except PermissionError: return True
 
 
-def _wait_pidfd(pid:int, timeout:float|None)->bool|None:
-    pidfd_open = getattr(os, "pidfd_open", None)
-    if pidfd_open is None: return None
-    try: fd = pidfd_open(pid)
-    except ProcessLookupError: return True
-    except OSError: return None
-    try:
-        ready, _, _ = select.select([fd], [], [], timeout)
-        return bool(ready)
+def _wait_pidfd(pid, timeout):
+    fd = os.pidfd_open(pid)
+    try: return bool(select.select([fd], [], [], timeout)[0])
     finally: os.close(fd)
 
 
-def _wait_kqueue(pid:int, timeout:float|None)->bool|None:
-    if not hasattr(select, "kqueue"): return None
-    kq = None
-    try:
-        kq = select.kqueue()
+def _wait_kqueue(pid, timeout):
+    with closing(select.kqueue()) as kq:
         event = select.kevent(pid, filter=select.KQ_FILTER_PROC,
             flags=select.KQ_EV_ADD | select.KQ_EV_ENABLE | select.KQ_EV_ONESHOT, fflags=select.KQ_NOTE_EXIT)
         kq.control([event], 0, 0)
         return bool(kq.control(None, 1, timeout))
-    except OSError as exc:
-        if exc.errno == errno.ESRCH: return True
-        return None
-    finally:
-        if kq is not None: kq.close()
 
 
 def _wait_poll(pid:int, timeout:float|None, poll:float)->bool:

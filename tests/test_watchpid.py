@@ -1,4 +1,4 @@
-import subprocess, sys, threading
+import subprocess, sys, threading, pytest
 from watchpid import _wait_poll, wait_pid, watch_pid
 
 
@@ -9,6 +9,7 @@ def test_process_lifecycle():
     proc = _sleep(0.2)
     done = threading.Event()
     try:
+        with pytest.raises(ValueError): watch_pid(0, done.set)
         watch = watch_pid(proc.pid, done.set, timeout=0.02)
         assert not wait_pid(proc.pid, timeout=0.02)
         watch.join(timeout=2)
