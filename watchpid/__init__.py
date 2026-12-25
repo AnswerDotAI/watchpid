@@ -89,26 +89,22 @@ def parent_pid(
 
 
 if sys.platform == "win32":
+    import _winapi
+
     def _pid_exists(pid:int)->bool:
-        "True if `pid` is running. Uses OpenProcess; `os.kill(pid,0)` would kill it on Windows."
-        import ctypes
-        k = ctypes.WinDLL("kernel32", use_last_error=True)
-        PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE, ERROR_ACCESS_DENIED = 0x1000, 259, 5
-        h = k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not h: return ctypes.get_last_error() == ERROR_ACCESS_DENIED
-        try:
-            code = ctypes.c_ulong()
-            if not k.GetExitCodeProcess(h, ctypes.byref(code)): return True
-            return code.value == STILL_ACTIVE
-        finally: k.CloseHandle(h)
+        "Check the process handle. On Windows, os.kill(pid, 0) would terminate the process."
+        try: handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
+        except PermissionError: return True
+        except OSError: return False
+        try: return _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_TIMEOUT
+        finally: _winapi.CloseHandle(handle)
 else:
     def _pid_exists(pid:int)->bool:
         "True if `pid` is running (POSIX). Note: an unreaped child stays 'alive' until waited on."
-        try:
-            os.kill(pid, 0)
-            return True
+        try: os.kill(pid, 0)
         except ProcessLookupError: return False
-        except PermissionError: return True
+        except PermissionError: pass
+        return True
 
 
 def _wait_pidfd(pid, timeout):
